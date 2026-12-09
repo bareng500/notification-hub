@@ -27,6 +27,12 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    ignore:
+      # The images must match TargetFramework (net10.0); a .NET 11 runtime image cannot run net10.0 apps.
+      - dependency-name: "dotnet/sdk"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "dotnet/aspnet"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: "/"
