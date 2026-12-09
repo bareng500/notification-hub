@@ -23,7 +23,7 @@ RUN dotnet restore src/${PROJECT}/${PROJECT}.csproj
 COPY src/ src/
 RUN dotnet publish src/${PROJECT}/${PROJECT}.csproj -c Release -o /app/publish --no-restore -p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 ARG PROJECT
 ENV APP_DLL=${PROJECT}.dll \
     ASPNETCORE_HTTP_PORTS=8080 \
