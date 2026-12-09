@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>NotificationHub.Contracts</RootNamespace>
+    <Description>Wire contracts shared by the Notification API and channel workers.</Description>
+  </PropertyGroup>
+</Project>

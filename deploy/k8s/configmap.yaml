@@ -1,0 +1,34 @@
+# Non-secret settings shared by the API and the workers (environment-variable form of appsettings.json).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: notification-hub-config
+  labels:
+    app.kubernetes.io/part-of: notification-hub
+data:
+  ASPNETCORE_ENVIRONMENT: Production
+  DOTNET_ENVIRONMENT: Production
+
+  # RabbitMq | Kafka
+  Messaging__Transport: RabbitMq
+  Messaging__RabbitMq__HostName: rabbitmq.messaging.svc.cluster.local
+  Messaging__RabbitMq__Port: "5672"
+  Messaging__RabbitMq__UseTls: "false"
+  Messaging__Kafka__BootstrapServers: kafka.messaging.svc.cluster.local:9092
+  Messaging__Kafka__ReplicationFactor: "3"
+  Messaging__Kafka__AutoCreateTopics: "true"
+
+  # Schema is managed by EF Core migrations / DBA in production.
+  Database__EnsureCreated: "false"
+  Database__SeedSampleTemplates: "false"
+
+  Email__FromAddress: no-reply@example.com
+  Email__FromName: NotificationHub
+  Email__Chain__Providers__0: SendGrid
+  Email__Chain__Providers__1: Smtp
+
+  Sms__DefaultSender: NOTIFY
+  Sms__Chain__Providers__0: Netgsm
+  Sms__Chain__Providers__1: Twilio
+
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.observability.svc.cluster.local:4317

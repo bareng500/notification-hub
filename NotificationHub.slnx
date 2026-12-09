@@ -1,0 +1,17 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NotificationHub.Contracts/NotificationHub.Contracts.csproj" />
+    <Project Path="src/NotificationHub.Core/NotificationHub.Core.csproj" />
+    <Project Path="src/NotificationHub.Infrastructure/NotificationHub.Infrastructure.csproj" />
+    <Project Path="src/NotificationHub.Api/NotificationHub.Api.csproj" />
+    <Project Path="src/NotificationHub.Workers.Email/NotificationHub.Workers.Email.csproj" />
+    <Project Path="src/NotificationHub.Workers.Sms/NotificationHub.Workers.Sms.csproj" />
+  </Folder>
+  <Folder Name="/solution-items/">
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="global.json" />
+    <File Path="README.md" />
+    <File Path="deploy/docker-compose.yml" />
+  </Folder>
+</Solution>

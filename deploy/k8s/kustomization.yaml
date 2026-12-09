@@ -1,0 +1,26 @@
+# kubectl apply -k deploy/k8s
+#
+# Prerequisites:
+#   - a Secret named "notification-hub-secrets" holding the keys listed in README.md ("Kubernetes secret
+#     anahtarları"). Provision it with External Secrets Operator or the Azure Key Vault / AWS Secrets Manager
+#     CSI driver so secret values never touch Git.
+#   - KEDA (https://keda.sh) if you keep keda-scaledobjects.yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: notification-hub
+
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - api.yaml
+  - email-worker.yaml
+  - sms-worker.yaml
+  - keda-scaledobjects.yaml
+
+images:
+  - name: ghcr.io/bareng500/notification-hub-api
+    newTag: latest
+  - name: ghcr.io/bareng500/notification-hub-email-worker
+    newTag: latest
+  - name: ghcr.io/bareng500/notification-hub-sms-worker
+    newTag: latest

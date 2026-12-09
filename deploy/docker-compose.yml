@@ -1,0 +1,187 @@
+# NotificationHub — full local stack
+#
+#   cp deploy/compose.env.example deploy/compose.env     # then fill in your own values (file is git-ignored)
+#   docker compose -f deploy/docker-compose.yml --env-file deploy/compose.env up -d --build
+#
+# Kafka instead of RabbitMQ:
+#   MESSAGING_TRANSPORT=Kafka in deploy/compose.env, then add `--profile kafka` to the command above.
+#
+# UIs:  API docs http://localhost:8080/scalar/v1 · RabbitMQ http://localhost:15672
+#       Mailpit (captured e-mails) http://localhost:8025 · Jaeger (traces) http://localhost:16686
+#
+# Every secret is a *required* variable (${VAR:?…}) — nothing sensitive lives in this file.
+
+name: notification-hub
+
+x-app-env: &app-env
+  DOTNET_ENVIRONMENT: Production
+  ASPNETCORE_ENVIRONMENT: Production
+  ConnectionStrings__Notifications: "Host=postgres;Port=5432;Database=notifications;Username=${POSTGRES_USER:-notification};Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/compose.env}"
+  Messaging__Transport: ${MESSAGING_TRANSPORT:-RabbitMq}
+  Messaging__RabbitMq__HostName: rabbitmq
+  Messaging__RabbitMq__UserName: ${RABBITMQ_USER:-notification}
+  Messaging__RabbitMq__Password: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in deploy/compose.env}
+  Messaging__Kafka__BootstrapServers: kafka:9092
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+  OTEL_RESOURCE_ATTRIBUTES: deployment.environment=local-compose
+
+x-app-service: &app-service
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+    rabbitmq:
+      condition: service_healthy
+
+services:
+  # ───────────────────────────── infrastructure ─────────────────────────────
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: notifications
+      POSTGRES_USER: ${POSTGRES_USER:-notification}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/compose.env}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d notifications"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    restart: unless-stopped
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-notification}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in deploy/compose.env}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  kafka:
+    image: apache/kafka:4.0.0
+    profiles: ["kafka"]
+    restart: unless-stopped
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:9092,EXTERNAL://:29092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    ports:
+      - "29092:29092"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+  jaeger:
+    image: jaegertracing/jaeger:latest
+    restart: unless-stopped
+    ports:
+      - "16686:16686"
+      - "4317:4317"
+      - "4318:4318"
+
+  # ───────────────────────────── application ─────────────────────────────
+  api:
+    <<: *app-service
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        PROJECT: NotificationHub.Api
+    image: notification-hub/api:local
+    environment:
+      <<: *app-env
+      OTEL_SERVICE_NAME: notification-api
+      Api__EnableDocs: "true"
+      Database__EnsureCreated: "true"
+      Database__SeedSampleTemplates: "true"
+      Authentication__ApiKeys__0__ClientId: local-admin
+      Authentication__ApiKeys__0__Key: ${ADMIN_API_KEY:?Set ADMIN_API_KEY in deploy/compose.env}
+      Authentication__ApiKeys__0__Scopes__0: notifications:send
+      Authentication__ApiKeys__0__Scopes__1: notifications:read
+      Authentication__ApiKeys__0__Scopes__2: templates:manage
+      Authentication__ApiKeys__0__Scopes__3: admin
+    ports:
+      - "8080:8080"
+
+  email-worker:
+    <<: *app-service
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        PROJECT: NotificationHub.Workers.Email
+    image: notification-hub/email-worker:local
+    stop_grace_period: 45s
+    environment:
+      <<: *app-env
+      OTEL_SERVICE_NAME: notification-email-worker
+      Email__FromAddress: ${EMAIL_FROM_ADDRESS:-no-reply@example.com}
+      Email__Chain__Providers__0: Smtp
+      Email__Smtp__Host: mailpit
+      Email__Smtp__Port: "1025"
+      Email__Smtp__Security: None
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      api:
+        condition: service_started
+      mailpit:
+        condition: service_started
+
+  sms-worker:
+    <<: *app-service
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        PROJECT: NotificationHub.Workers.Sms
+    image: notification-hub/sms-worker:local
+    stop_grace_period: 45s
+    environment:
+      <<: *app-env
+      OTEL_SERVICE_NAME: notification-sms-worker
+      Sms__DefaultSender: ${SMS_DEFAULT_SENDER:-NOTIFY}
+      Sms__Chain__Providers__0: Log
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      api:
+        condition: service_started
+
+volumes:
+  postgres-data:
+  rabbitmq-data:
+  kafka-data:

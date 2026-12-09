@@ -1,0 +1,52 @@
+# Queue-depth based autoscaling for the workers (requires KEDA: https://keda.sh).
+# For Kafka, swap the trigger for `type: kafka` (bootstrapServers, consumerGroup
+# "notification-hub-email-worker", topic "notifications.email", lagThreshold).
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: rabbitmq-trigger-auth
+spec:
+  secretTargetRef:
+    - parameter: host
+      name: notification-hub-secrets
+      key: KEDA_RABBITMQ_HOST
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: email-worker
+spec:
+  scaleTargetRef:
+    name: email-worker
+  minReplicaCount: 1
+  maxReplicaCount: 20
+  cooldownPeriod: 120
+  triggers:
+    - type: rabbitmq
+      metadata:
+        protocol: amqp
+        mode: QueueLength
+        queueName: notifications.email
+        value: "500"
+      authenticationRef:
+        name: rabbitmq-trigger-auth
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: sms-worker
+spec:
+  scaleTargetRef:
+    name: sms-worker
+  minReplicaCount: 1
+  maxReplicaCount: 20
+  cooldownPeriod: 120
+  triggers:
+    - type: rabbitmq
+      metadata:
+        protocol: amqp
+        mode: QueueLength
+        queueName: notifications.sms
+        value: "300"
+      authenticationRef:
+        name: rabbitmq-trigger-auth
