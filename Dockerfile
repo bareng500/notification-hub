@@ -11,7 +11,7 @@ ARG PROJECT
 WORKDIR /src
 
 # Restore layer (cached until a project file or the central package versions change)
-COPY global.json Directory.Build.props Directory.Packages.props ./
+COPY global.json nuget.config Directory.Build.props Directory.Packages.props ./
 COPY src/NotificationHub.Contracts/NotificationHub.Contracts.csproj src/NotificationHub.Contracts/
 COPY src/NotificationHub.Core/NotificationHub.Core.csproj src/NotificationHub.Core/
 COPY src/NotificationHub.Infrastructure/NotificationHub.Infrastructure.csproj src/NotificationHub.Infrastructure/
